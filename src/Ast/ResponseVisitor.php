@@ -60,6 +60,7 @@ class ResponseVisitor extends NodeVisitorAbstract
             $name = new Node\Name('ApiDocs\Proxy');
             $node->name = $name;
         }
+        return null;
     }
 
     protected function buildAttributeArgs(AbstractAnnotation $annotation, array $args = []): array

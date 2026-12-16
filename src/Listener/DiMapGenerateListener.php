@@ -236,7 +236,7 @@ class DiMapGenerateListener implements ListenerInterface
             return $this->getClassPath(explode('::', $factory)[0]);
         }
         // 实现了 __invoke 的工厂对象
-        return $this->getClassPath($factory::class);
+        return is_object($factory) ? $this->getClassPath($factory::class) : null;
     }
 
     /**

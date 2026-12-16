@@ -61,7 +61,7 @@ class AfterDtoStartListener implements ListenerInterface
 
         /** @var SwaggerPaths $swagger */
         $swagger = make(SwaggerPaths::class, [$server['name']]);
-        foreach ($router->getData() ?? [] as $routeData) {
+        foreach ($router->getData() as $routeData) {
             foreach ($routeData ?? [] as $methods => $handlerArr) {
                 array_walk_recursive($handlerArr, function ($item) use ($swagger, $methods) {
                     if ($item instanceof Handler && ! ($item->callback instanceof Closure)) {

@@ -33,7 +33,7 @@ class GenerateResponses
      */
     public function generate(): array
     {
-        /** @var ReflectionType $definitions */
+        /** @var ReflectionType $definition */
         $definition = $this->methodDefinitionCollector->getReturnType($this->className, $this->methodName);
         $returnTypeClassName = $definition->getName();
         // 全局

@@ -143,7 +143,7 @@ class GenerateParameters
         $parameters = [];
         $this->common->syncDtoMapper();
         $rc = ReflectionManager::reflectClass($parameterClassName);
-        foreach ($rc->getProperties() ?? [] as $reflectionProperty) {
+        foreach ($rc->getProperties() as $reflectionProperty) {
             $fieldName = $reflectionProperty->getName();
             if ($reflectionProperty->isStatic()) {
                 continue;
