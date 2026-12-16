@@ -120,16 +120,14 @@ class SwaggerController
 
     protected function htmlResponse(string $contents): PsrResponseInterface
     {
-        /** @var PsrResponseInterface $response */
-        $response = $this->response;
-        return $response
+        return $this->response
             ->withAddedHeader('content-type', 'text/html')
             ->withBody($this->createStream($contents));
     }
 
     protected function createStream(string $contents): StreamInterface
     {
-        if ($this->getEngine() === 'Swow') {
+        if (Constant::ENGINE == 'Swow') {
             /* @phpstan-ignore-next-line */
             return new BufferStream($contents);
         }
@@ -138,14 +136,12 @@ class SwaggerController
 
     protected function fileResponse(string $filePath): PsrResponseInterface
     {
-        if (! $this->pharRunning() && $this->getEngine() === 'Swoole') {  // phar报错
+        if (! $this->pharRunning() && Constant::ENGINE == 'Swoole') {  // phar报错
             $stream = new SwooleFileStream($filePath);
         } else {
             $stream = $this->createStream((string) file_get_contents($filePath));
         }
-        /** @var PsrResponseInterface $baseResponse */
-        $baseResponse = $this->response;
-        $response = $baseResponse->withBody($stream);
+        $response = $this->response->withBody($stream);
 
         $pathinfo = pathinfo($filePath);
         switch ($pathinfo['extension'] ?? '') {
@@ -163,11 +159,6 @@ class SwaggerController
     protected function getSwaggerFileUrl($serverName): string
     {
         return $this->swaggerConfig->getPrefixUrl() . '/' . $serverName . '.' . $this->swaggerConfig->getFormat();
-    }
-
-    protected function getEngine(): string
-    {
-        return Constant::ENGINE;
     }
 
     private function pharRunning(): bool

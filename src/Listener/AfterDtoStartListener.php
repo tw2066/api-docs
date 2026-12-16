@@ -14,6 +14,7 @@ use Hyperf\DTO\DtoConfig;
 use Hyperf\DTO\Event\AfterDtoStart;
 use Hyperf\Event\Contract\ListenerInterface;
 use Hyperf\HttpServer\Router\Handler;
+use Hyperf\HttpServer\Router\RouteCollector;
 use RuntimeException;
 
 use function Hyperf\Support\make;
@@ -48,6 +49,9 @@ class AfterDtoStartListener implements ListenerInterface
             return;
         }
         if (! $this->swaggerConfig->getOutputDir()) {
+            return;
+        }
+        if (! $router instanceof RouteCollector) {
             return;
         }
 
