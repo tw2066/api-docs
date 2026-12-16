@@ -24,6 +24,8 @@ use Psr\Container\ContainerInterface;
 
 class GenerateParameters
 {
+    protected ?array $parsedRouteData = null;
+
     /**
      * @param ApiHeader[] $apiHeaderArr
      * @param ApiFormData[] $apiFormDataArr
@@ -63,7 +65,7 @@ class GenerateParameters
                     continue;
                 }
                 $parameter = new OA\Parameter();
-                $parameter->required = true;
+                $parameter->required = $this->isRequiredPathParam($paramName);
                 $parameter->name = $paramName;
                 $parameter->in = 'path';
                 $schema = new OA\Schema();
@@ -267,12 +269,41 @@ class GenerateParameters
      */
     protected function isPathParam(string $paramName): bool
     {
-        $routeDataList = (new Std())->parse($this->route);
+        foreach ($this->getParsedRouteData() as $routeData) {
+            if ($this->routeBranchContainsParam($routeData, $paramName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 判断路径参数是否必选：在所有路由分支中都出现为必选，仅出现在可选段中为非必选.
+     */
+    protected function isRequiredPathParam(string $paramName): bool
+    {
+        $routeDataList = $this->getParsedRouteData();
+        if ($routeDataList === []) {
+            return false;
+        }
         foreach ($routeDataList as $routeData) {
-            foreach ($routeData as $segment) {
-                if (is_array($segment) && $segment[0] === $paramName) {
-                    return true;
-                }
+            if (! $this->routeBranchContainsParam($routeData, $paramName)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    protected function getParsedRouteData(): array
+    {
+        return $this->parsedRouteData ??= (new Std())->parse($this->route);
+    }
+
+    protected function routeBranchContainsParam(array $routeData, string $paramName): bool
+    {
+        foreach ($routeData as $segment) {
+            if (is_array($segment) && $segment[0] === $paramName) {
+                return true;
             }
         }
         return false;

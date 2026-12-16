@@ -71,6 +71,27 @@ class GenerateParametersTest extends TestCase
     }
 
     /**
+     * 可选路径参数 [/{id}] 应识别为 path 且非必填，混合路由应分别标记必选与可选
+     */
+    public function testOptionalPathParamIsNotRequired(): void
+    {
+        $optionalOnly = $this->generate('/user[/{id}]', [
+            $this->reflectionType('int', 'id'),
+        ]);
+        $this->assertCount(1, $optionalOnly['parameter']);
+        $this->assertSame('path', $optionalOnly['parameter'][0]->in);
+        $this->assertFalse($optionalOnly['parameter'][0]->required);
+
+        $mixed = $this->generate('/org/{orgId}[/user/{userId}]', [
+            $this->reflectionType('int', 'orgId'),
+            $this->reflectionType('int', 'userId'),
+        ]);
+        $params = $this->parametersByName($mixed['parameter']);
+        $this->assertTrue($params['orgId']->required);
+        $this->assertFalse($params['userId']->required);
+    }
+
+    /**
      * DTO 4.0 的私有别名属性没有业务 setter 时不可写，不应生成请求参数
      */
     public function testPrivateJsonFieldAliasWithoutSetterIsNotParameter(): void
