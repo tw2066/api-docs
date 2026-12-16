@@ -117,7 +117,7 @@ return [
     | Swagger Resources CDN Path
     |--------------------------------------------------------------------------
     */
-    'prefix_swagger_resources' => 'https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.27.1',
+    'prefix_swagger_resources' => 'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.34.1',
 
     /*
     |--------------------------------------------------------------------------

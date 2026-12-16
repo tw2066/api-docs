@@ -17,7 +17,7 @@ class SwaggerConfig
 
     private string $prefix_url = '';
 
-    private string $prefix_swagger_resources = 'https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.27.1';
+    private string $prefix_swagger_resources = 'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.34.1';
 
     private bool $validation_custom_attributes = false;
 

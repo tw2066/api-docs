@@ -23,7 +23,7 @@ class SwaggerConfigTest extends TestCase
     public function testSetPrefixUrlNormalizesPath(): void
     {
         $configInterface = m::mock(ConfigInterface::class);
-        $configInterface->shouldReceive('get')->with('api_docs', null)->andReturn([]);
+        $configInterface->shouldReceive('get')->with('api_docs', [])->andReturn([]);
 
         $config = new SwaggerConfig($configInterface);
 
@@ -40,7 +40,7 @@ class SwaggerConfigTest extends TestCase
     public function testIsEnableDefaultsToFalse(): void
     {
         $configInterface = m::mock(ConfigInterface::class);
-        $configInterface->shouldReceive('get')->with('api_docs', null)->andReturn([]);
+        $configInterface->shouldReceive('get')->with('api_docs', [])->andReturn([]);
 
         $config = new SwaggerConfig($configInterface);
 
@@ -50,7 +50,7 @@ class SwaggerConfigTest extends TestCase
     public function testGetOutputDir(): void
     {
         $configInterface = m::mock(ConfigInterface::class);
-        $configInterface->shouldReceive('get')->with('api_docs', null)->andReturn(['output_dir' => '/custom/output']);
+        $configInterface->shouldReceive('get')->with('api_docs', [])->andReturn(['output_dir' => '/custom/output']);
 
         $config = new SwaggerConfig($configInterface);
 
@@ -60,7 +60,7 @@ class SwaggerConfigTest extends TestCase
     public function testGetProxyDirFallsBackToDefault(): void
     {
         $configInterface = m::mock(ConfigInterface::class);
-        $configInterface->shouldReceive('get')->with('api_docs', null)->andReturn([]);
+        $configInterface->shouldReceive('get')->with('api_docs', [])->andReturn([]);
 
         $config = new SwaggerConfig($configInterface);
 
@@ -71,7 +71,7 @@ class SwaggerConfigTest extends TestCase
     public function testSetProxyDirNormalizesPath(): void
     {
         $configInterface = m::mock(ConfigInterface::class);
-        $configInterface->shouldReceive('get')->with('api_docs', null)->andReturn([]);
+        $configInterface->shouldReceive('get')->with('api_docs', [])->andReturn([]);
 
         $config = new SwaggerConfig($configInterface);
 
@@ -82,7 +82,7 @@ class SwaggerConfigTest extends TestCase
     public function testGetPrefixUrlFallsBackToDefault(): void
     {
         $configInterface = m::mock(ConfigInterface::class);
-        $configInterface->shouldReceive('get')->with('api_docs', null)->andReturn([]);
+        $configInterface->shouldReceive('get')->with('api_docs', [])->andReturn([]);
 
         $config = new SwaggerConfig($configInterface);
 
@@ -92,7 +92,7 @@ class SwaggerConfigTest extends TestCase
     public function testIsValidationCustomAttributesDefaultsToFalse(): void
     {
         $configInterface = m::mock(ConfigInterface::class);
-        $configInterface->shouldReceive('get')->with('api_docs', null)->andReturn([]);
+        $configInterface->shouldReceive('get')->with('api_docs', [])->andReturn([]);
 
         $config = new SwaggerConfig($configInterface);
 
@@ -102,7 +102,7 @@ class SwaggerConfigTest extends TestCase
     public function testGetResponsesDefaultsToEmptyArray(): void
     {
         $configInterface = m::mock(ConfigInterface::class);
-        $configInterface->shouldReceive('get')->with('api_docs', null)->andReturn([]);
+        $configInterface->shouldReceive('get')->with('api_docs', [])->andReturn([]);
 
         $config = new SwaggerConfig($configInterface);
 
@@ -112,7 +112,7 @@ class SwaggerConfigTest extends TestCase
     public function testGetSwaggerDefaultsToEmptyArray(): void
     {
         $configInterface = m::mock(ConfigInterface::class);
-        $configInterface->shouldReceive('get')->with('api_docs', null)->andReturn([]);
+        $configInterface->shouldReceive('get')->with('api_docs', [])->andReturn([]);
 
         $config = new SwaggerConfig($configInterface);
 
@@ -122,7 +122,7 @@ class SwaggerConfigTest extends TestCase
     public function testGetResponsesCodeDefaultsTo200(): void
     {
         $configInterface = m::mock(ConfigInterface::class);
-        $configInterface->shouldReceive('get')->with('api_docs', null)->andReturn([]);
+        $configInterface->shouldReceive('get')->with('api_docs', [])->andReturn([]);
 
         $config = new SwaggerConfig($configInterface);
 
@@ -132,7 +132,7 @@ class SwaggerConfigTest extends TestCase
     public function testGetFormatDefaultsToJson(): void
     {
         $configInterface = m::mock(ConfigInterface::class);
-        $configInterface->shouldReceive('get')->with('api_docs', null)->andReturn([]);
+        $configInterface->shouldReceive('get')->with('api_docs', [])->andReturn([]);
 
         $config = new SwaggerConfig($configInterface);
 
@@ -142,7 +142,7 @@ class SwaggerConfigTest extends TestCase
     public function testGetFormatReturnsYamlWhenConfigured(): void
     {
         $configInterface = m::mock(ConfigInterface::class);
-        $configInterface->shouldReceive('get')->with('api_docs', null)->andReturn(['format' => 'yaml']);
+        $configInterface->shouldReceive('get')->with('api_docs', [])->andReturn(['format' => 'yaml']);
 
         $config = new SwaggerConfig($configInterface);
 
@@ -152,7 +152,7 @@ class SwaggerConfigTest extends TestCase
     public function testGetFormatAlwaysReturnsYamlForUnknownFormat(): void
     {
         $configInterface = m::mock(ConfigInterface::class);
-        $configInterface->shouldReceive('get')->with('api_docs', null)->andReturn(['format' => 'xml']);
+        $configInterface->shouldReceive('get')->with('api_docs', [])->andReturn(['format' => 'xml']);
 
         $config = new SwaggerConfig($configInterface);
 
@@ -162,18 +162,18 @@ class SwaggerConfigTest extends TestCase
     public function testGetPrefixSwaggerResources(): void
     {
         $configInterface = m::mock(ConfigInterface::class);
-        $configInterface->shouldReceive('get')->with('api_docs', null)->andReturn([]);
+        $configInterface->shouldReceive('get')->with('api_docs', [])->andReturn([]);
 
         $config = new SwaggerConfig($configInterface);
 
-        $expected = 'https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.27.1';
+        $expected = 'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.34.1';
         $this->assertEquals($expected, $config->getPrefixSwaggerResources());
     }
 
     public function testGetGlobalReturnResponsesClassDefaultsToEmpty(): void
     {
         $configInterface = m::mock(ConfigInterface::class);
-        $configInterface->shouldReceive('get')->with('api_docs', null)->andReturn([]);
+        $configInterface->shouldReceive('get')->with('api_docs', [])->andReturn([]);
 
         $config = new SwaggerConfig($configInterface);
 
@@ -200,7 +200,7 @@ class SwaggerConfigTest extends TestCase
         ];
 
         $configInterface = m::mock(ConfigInterface::class);
-        $configInterface->shouldReceive('get')->with('api_docs', null)->andReturn($configData);
+        $configInterface->shouldReceive('get')->with('api_docs', [])->andReturn($configData);
 
         $config = new SwaggerConfig($configInterface);
 
