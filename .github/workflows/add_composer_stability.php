@@ -28,6 +28,9 @@ if (json_last_error() !== JSON_ERROR_NONE) {
 // 添加属性
 $data['minimum-stability'] = 'dev';
 $data['prefer-stable'] = true;
+// CI 环境测试 Hyperf 3.1 需安装 nesbot/carbon 2.x，放行安全公告阻断（兼容 Composer 2.9 与 2.10+）
+$data['config']['audit']['block-insecure'] = false;
+$data['config']['policy']['advisories']['block'] = false;
 
 // 编码为 JSON (保持格式)
 $newJsonContent = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -41,3 +44,5 @@ if (file_put_contents($jsonFile, $newJsonContent) === false) {
 echo "已成功添加属性到 {$jsonFile}:\n";
 echo "  - \"minimum-stability\": \"dev\"\n";
 echo "  - \"prefer-stable\": true\n";
+echo "  - \"config.audit.block-insecure\": false\n";
+echo "  - \"config.policy.advisories.block\": false\n";
