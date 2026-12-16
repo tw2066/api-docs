@@ -12,6 +12,7 @@ use Hyperf\HttpMessage\Stream\SwooleStream;
 use Hyperf\HttpServer\Contract\ResponseInterface;
 use Phar;
 use Psr\Http\Message\ResponseInterface as PsrResponseInterface;
+use Psr\Http\Message\StreamInterface;
 use Swow\Psr7\Message\BufferStream;
 
 #[Api(hidden: true)]
@@ -19,7 +20,7 @@ class SwaggerController
 {
     protected string $swaggerUiPath = BASE_PATH . '/vendor/tangwei/swagger-ui/dist';
 
-    protected string $docsWebPath = BASE_PATH . '/vendor/tangwei/apidocs/src/web';
+    protected string $docsWebPath = __DIR__ . '/../web';
 
     protected string $outputDir;
 
@@ -77,22 +78,14 @@ class SwaggerController
         if ($url) {
             $prefix = $url . $prefix;
         }
-        $file = $httpName . '.json';
-        if (! in_array($file, $this->swaggerFileList)) {
-            throw ApiDocsException::fileNotFound($file);
-        }
-        $filePath = $this->outputDir . '/' . $file;
+        $filePath = $this->resolveOpenApiFile($httpName);
         $content = $this->swaggerLlms->list($httpName, $filePath, $prefix);
-        return $this->response->raw($content);
+        return $this->response->raw($content)->withHeader('content-type', 'text/markdown; charset=utf-8');
     }
 
     public function llmsDetailMd(string $httpName, string $operationId): PsrResponseInterface
     {
-        $file = $httpName . '.json';
-        if (! in_array($file, $this->swaggerFileList)) {
-            throw ApiDocsException::fileNotFound($file);
-        }
-        $filePath = $this->outputDir . '/' . $file;
+        $filePath = $this->resolveOpenApiFile($httpName);
         try {
             $content = $this->swaggerLlms->detail($operationId, $filePath);
         } catch (ApiDocsException) {
@@ -101,20 +94,46 @@ class SwaggerController
         return $this->response->raw($content)->withHeader('content-type', 'text/markdown; charset=utf-8');
     }
 
+    protected function resolveOpenApiFile(string $httpName): string
+    {
+        $format = $this->swaggerConfig->getFormat();
+        $candidates = array_values(array_unique([$format, 'json', 'yaml']));
+        foreach ($candidates as $ext) {
+            $file = $httpName . '.' . $ext;
+            if (in_array($file, $this->swaggerFileList, true)) {
+                return $this->outputDir . '/' . $file;
+            }
+        }
+        throw ApiDocsException::fileNotFound($httpName . '.' . $format);
+    }
+
+    protected function htmlResponse(string $contents): PsrResponseInterface
+    {
+        return $this->response
+            ->withAddedHeader('content-type', 'text/html')
+            ->withBody($this->createStream($contents));
+    }
+
+    protected function createStream(string $contents): StreamInterface
+    {
+        if (Constant::ENGINE == 'Swow') {
+            /* @phpstan-ignore-next-line */
+            return new BufferStream($contents);
+        }
+        return new SwooleStream($contents);
+    }
+
     protected function fileResponse(string $filePath)
     {
         if (! $this->pharRunning() && Constant::ENGINE == 'Swoole') {  // phar报错
             $stream = new SwooleFileStream($filePath);
-        } elseif (Constant::ENGINE == 'Swow') {
-            /* @phpstan-ignore-next-line */
-            $stream = new BufferStream(file_get_contents($filePath));
         } else {
-            $stream = new SwooleStream(file_get_contents($filePath));
+            $stream = $this->createStream((string) file_get_contents($filePath));
         }
         $response = $this->response->withBody($stream);
 
         $pathinfo = pathinfo($filePath);
-        switch ($pathinfo['extension']) {
+        switch ($pathinfo['extension'] ?? '') {
             case 'js':
             case 'map':
                 $response = $response->withAddedHeader('content-type', 'application/javascript')->withAddedHeader('cache-control', 'max-age=43200');

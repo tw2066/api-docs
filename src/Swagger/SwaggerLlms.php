@@ -137,7 +137,12 @@ class SwaggerLlms
         if ($cached !== null && $cached['mtime'] === $mtime) {
             return $cached['data'];
         }
-        $data = json_decode((string) file_get_contents($filePath), true);
+        $extension = strtolower((string) pathinfo($filePath, PATHINFO_EXTENSION));
+        if (in_array($extension, ['yaml', 'yml'], true)) {
+            $data = Yaml::parseFile($filePath);
+        } else {
+            $data = json_decode((string) file_get_contents($filePath), true);
+        }
         $data = is_array($data) ? $data : [];
         self::$fileCache[$filePath] = ['mtime' => $mtime, 'data' => $data];
         return $data;

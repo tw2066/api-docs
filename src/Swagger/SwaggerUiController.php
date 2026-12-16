@@ -7,7 +7,6 @@ namespace Hyperf\ApiDocs\Swagger;
 use Hyperf\ApiDocs\Annotation\Api;
 use Hyperf\ApiDocs\Exception\ApiDocsException;
 use Hyperf\ApiDocs\Listener\BootAppRouteListener;
-use Hyperf\HttpMessage\Stream\SwooleStream;
 use Psr\Http\Message\ResponseInterface as PsrResponseInterface;
 
 #[Api(hidden: true)]
@@ -29,7 +28,7 @@ class SwaggerUiController extends SwaggerController
             $urls .= "{url: '{$url}', name: '{$serverName} server'},";
         }
         $contents = str_replace('"{{$urls}}"', $urls, $contents);
-        return $this->response->withAddedHeader('content-type', 'text/html')->withBody(new SwooleStream($contents));
+        return $this->htmlResponse($contents);
     }
 
     public function redoc(): PsrResponseInterface
@@ -37,7 +36,7 @@ class SwaggerUiController extends SwaggerController
         $filePath = $this->docsWebPath . '/redoc.html';
         $contents = file_get_contents($filePath);
         $contents = str_replace('{{$url}}', $this->getSwaggerFileUrl(BootAppRouteListener::$httpServerName), $contents);
-        return $this->response->withAddedHeader('content-type', 'text/html')->withBody(new SwooleStream($contents));
+        return $this->htmlResponse($contents);
     }
 
     public function rapidoc(): PsrResponseInterface
@@ -46,7 +45,7 @@ class SwaggerUiController extends SwaggerController
         $filePath = $this->docsWebPath . '/rapidoc.html';
         $contents = file_get_contents($filePath);
         $contents = str_replace('{{$url}}', BootAppRouteListener::$httpServerName . '.' . $this->swaggerConfig->getFormat(), $contents);
-        return $this->response->withAddedHeader('content-type', 'text/html')->withBody(new SwooleStream($contents));
+        return $this->htmlResponse($contents);
     }
 
     public function scalar(): PsrResponseInterface
@@ -62,7 +61,7 @@ class SwaggerUiController extends SwaggerController
         $contents = file_get_contents($filePath);
         $contents = str_replace('"{{$urls}}"', $urls, $contents);
 
-        return $this->response->withAddedHeader('content-type', 'text/html')->withBody(new SwooleStream($contents));
+        return $this->htmlResponse($contents);
     }
 
     public function knife4j()
@@ -71,7 +70,7 @@ class SwaggerUiController extends SwaggerController
         $contents = file_get_contents($filePath);
         // 隐藏页脚
         $contents = str_replace('</head>', '<style>.globalFooter{display:none !important}.knife4j-body-content{height:calc(100vh - 109px) !important}</style></head>', $contents);
-        return $this->response->withAddedHeader('content-type', 'text/html')->withBody(new SwooleStream($contents));
+        return $this->htmlResponse($contents);
     }
 
     public function swaggerResources()

@@ -30,7 +30,7 @@ class SwaggerPaths
 
     protected array $classMethodArray = [];
 
-    protected static array $operationIds = [];
+    protected array $operationIds = [];
 
     public function __construct(
         public string $serverName,
@@ -131,7 +131,7 @@ class SwaggerPaths
 
     public function getRouteByOperationId(string $operationId): array
     {
-        return self::$operationIds[$operationId] ?? [];
+        return $this->operationIds[$operationId] ?? [];
     }
 
     /**
@@ -149,18 +149,17 @@ class SwaggerPaths
     {
         $newRoute = str_replace(['{', '}'], '', $route);
         $methods = strtolower($methods);
-        $operationId = Str::camel(str_replace('/', '_', $newRoute) . '_' . $methods);
-        if (empty($operationId)) {
-            $operationId = '-';
+        $baseOperationId = Str::camel(str_replace('/', '_', $newRoute) . '_' . $methods);
+        if (empty($baseOperationId)) {
+            $baseOperationId = '-';
         }
-        if ($num > 1) {
-            $operationId .= $num;
+        $operationId = $num > 1 ? $baseOperationId . $num : $baseOperationId;
+        while (isset($this->operationIds[$operationId])) {
+            ++$num;
+            $operationId = $baseOperationId . $num;
         }
-        if (! isset(self::$operationIds[$operationId])) {
-            self::$operationIds[$operationId] = [$route, $methods];
-            return $operationId;
-        }
-        return $this->getOperationId($operationId, $methods, ++$num);
+        $this->operationIds[$operationId] = [$route, $methods];
+        return $operationId;
     }
 
     /**

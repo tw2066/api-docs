@@ -8,6 +8,7 @@ use Hyperf\ApiDocs\Exception\ApiDocsException;
 use Hyperf\ApiDocs\Swagger\SwaggerLlms;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * @internal
@@ -147,6 +148,25 @@ class SwaggerLlmsTest extends TestCase
         $this->assertSame(['Missing'], $schemas);
     }
 
+    public function testListAndDetailSupportYamlOpenApiFile(): void
+    {
+        $file = $this->createOpenApiYamlFile();
+        $llms = new SwaggerLlms();
+
+        $list = $llms->list('http', $file, 'http://localhost/swagger');
+        $this->assertStringContainsString("# Demo API\n\n> Demo API\n\n", $list);
+        $this->assertStringContainsString(
+            '- GET /users/{id} — [Get user](http://localhost/swagger/http/usersIdGet.md): First line Second line',
+            $list
+        );
+
+        $detail = $llms->detail('usersIdGet', $file);
+        $this->assertStringContainsString("# Get user\n\n`GET /users/{id}`\n\n", $detail);
+        $this->assertStringContainsString('security: []', $detail);
+        $this->assertStringContainsString('User:', $detail);
+        $this->assertStringNotContainsString('/orders', $detail);
+    }
+
     private function createOpenApiFile(): string
     {
         $file = tempnam(sys_get_temp_dir(), 'apidocs_');
@@ -197,5 +217,15 @@ class SwaggerLlmsTest extends TestCase
         ], JSON_UNESCAPED_UNICODE));
         $this->tempFiles[] = $file;
         return $file;
+    }
+
+    private function createOpenApiYamlFile(): string
+    {
+        $jsonFile = $this->createOpenApiFile();
+        $data = json_decode((string) file_get_contents($jsonFile), true);
+        $yamlFile = $jsonFile . '.yaml';
+        file_put_contents($yamlFile, Yaml::dump($data, 10, 2));
+        $this->tempFiles[] = $yamlFile;
+        return $yamlFile;
     }
 }
