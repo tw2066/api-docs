@@ -11,7 +11,20 @@ use Hyperf\Di\Annotation\AnnotationCollector;
 use Hyperf\Di\MethodDefinitionCollector;
 use Hyperf\Di\MethodDefinitionCollectorInterface;
 use Hyperf\DTO\Annotation\JSONField;
+use Hyperf\DTO\Annotation\Validation\Between;
+use Hyperf\DTO\Annotation\Validation\Date;
+use Hyperf\DTO\Annotation\Validation\Email;
+use Hyperf\DTO\Annotation\Validation\Ipv4;
+use Hyperf\DTO\Annotation\Validation\Ipv6;
+use Hyperf\DTO\Annotation\Validation\Max;
+use Hyperf\DTO\Annotation\Validation\Min;
+use Hyperf\DTO\Annotation\Validation\MultipleOf;
+use Hyperf\DTO\Annotation\Validation\Regex;
 use Hyperf\DTO\Annotation\Validation\Required;
+use Hyperf\DTO\Annotation\Validation\Size;
+use Hyperf\DTO\Annotation\Validation\Url;
+use Hyperf\DTO\Annotation\Validation\Uuid;
+use Hyperf\DTO\Annotation\Validation\Validation;
 use Hyperf\DTO\Exception\DtoException;
 use Hyperf\DTO\JsonMapper;
 use Hyperf\DTO\Scan\PropertyEnum;
@@ -30,14 +43,15 @@ use HyperfTest\ApiDocs\Request\InterfaceSchema;
 use HyperfTest\ApiDocs\Request\OtherSchemaPayment;
 use HyperfTest\ApiDocs\Request\PrivateAlias;
 use HyperfTest\ApiDocs\Request\PrivateRefAlias;
-use HyperfTest\ApiDocs\Request\SchemaPayment;
 use HyperfTest\ApiDocs\Request\ScalarUnionSchema;
+use HyperfTest\ApiDocs\Request\SchemaPayment;
 use HyperfTest\ApiDocs\Request\SchemaPaymentInterface;
 use HyperfTest\ApiDocs\Request\StatusEnum;
 use HyperfTest\ApiDocs\Request\StatusInterface;
 use HyperfTest\ApiDocs\Request\TreeNode;
 use HyperfTest\ApiDocs\Request\UnionSchema;
 use HyperfTest\ApiDocs\Request\User;
+use HyperfTest\ApiDocs\Request\ValidationConstraintSchema;
 use Mockery as m;
 use OpenApi\Annotations\Schema;
 use OpenApi\Generator;
@@ -433,6 +447,65 @@ class SwaggerSchemasTest extends TestCase
         $this->assertSame('#/components/schemas/TreeNode', $siblingProperties[1]->ref);
 
         $swaggerCommon->simpleClassNameClear();
+    }
+
+    public function testValidationAnnotationsAndNullableAreMappedToSchema(): void
+    {
+        (new Min(3))->collectProperty(ValidationConstraintSchema::class, 'username');
+        (new Max(50))->collectProperty(ValidationConstraintSchema::class, 'username');
+        (new Email())->collectProperty(ValidationConstraintSchema::class, 'email');
+        (new Url())->collectProperty(ValidationConstraintSchema::class, 'website');
+        (new Date())->collectProperty(ValidationConstraintSchema::class, 'birthday');
+        (new Uuid())->collectProperty(ValidationConstraintSchema::class, 'uuid');
+        (new Ipv4())->collectProperty(ValidationConstraintSchema::class, 'ipv4');
+        (new Ipv6())->collectProperty(ValidationConstraintSchema::class, 'ipv6');
+        (new Between(1, 120))->collectProperty(ValidationConstraintSchema::class, 'age');
+        (new MultipleOf(5))->collectProperty(ValidationConstraintSchema::class, 'age');
+        (new Min(0.5))->collectProperty(ValidationConstraintSchema::class, 'score');
+        (new Max(99.5))->collectProperty(ValidationConstraintSchema::class, 'score');
+        (new Size(6))->collectProperty(ValidationConstraintSchema::class, 'code');
+        (new Regex('/^(foo|bar)\d+$/i'))->collectProperty(ValidationConstraintSchema::class, 'mobile');
+        (new Min(1))->collectProperty(ValidationConstraintSchema::class, 'tags');
+        (new Max(10))->collectProperty(ValidationConstraintSchema::class, 'tags');
+        (new Validation('max:99', customKey: 'tags.*'))->collectProperty(ValidationConstraintSchema::class, 'tags');
+        (new Validation('nullable|min:2|max:20|email'))->collectProperty(ValidationConstraintSchema::class, 'composite');
+
+        $swaggerComponents = $this->createComponents();
+        $properties = $this->propertiesByName($swaggerComponents->generateSchemas(ValidationConstraintSchema::class));
+
+        $this->assertSame(Generator::UNDEFINED, $properties['username']->nullable);
+        $this->assertSame(3, $properties['username']->minLength);
+        $this->assertSame(50, $properties['username']->maxLength);
+
+        $this->assertTrue($properties['email']->nullable);
+        $this->assertSame('email', $properties['email']->format);
+        $this->assertSame('uri', $properties['website']->format);
+        $this->assertSame('date', $properties['birthday']->format);
+        $this->assertSame('uuid', $properties['uuid']->format);
+        $this->assertSame('ipv4', $properties['ipv4']->format);
+        $this->assertSame('ipv6', $properties['ipv6']->format);
+
+        $this->assertSame(1, $properties['age']->minimum);
+        $this->assertSame(120, $properties['age']->maximum);
+        $this->assertSame(5, $properties['age']->multipleOf);
+
+        $this->assertSame(0.5, $properties['score']->minimum);
+        $this->assertSame(99.5, $properties['score']->maximum);
+
+        $this->assertSame(6, $properties['code']->minLength);
+        $this->assertSame(6, $properties['code']->maxLength);
+
+        $this->assertSame('^(foo|bar)\d+$', $properties['mobile']->pattern);
+
+        $this->assertSame(1, $properties['tags']->minItems);
+        $this->assertSame(10, $properties['tags']->maxItems);
+
+        $this->assertTrue($properties['composite']->nullable);
+        $this->assertSame(2, $properties['composite']->minLength);
+        $this->assertSame(20, $properties['composite']->maxLength);
+        $this->assertSame('email', $properties['composite']->format);
+
+        $this->assertSame(Generator::UNDEFINED, $properties['extra']->nullable);
     }
 
     private function createComponents(?JsonMapper $mapper = null): SwaggerComponents

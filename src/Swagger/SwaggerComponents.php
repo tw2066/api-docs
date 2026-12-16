@@ -7,8 +7,11 @@ namespace Hyperf\ApiDocs\Swagger;
 use Hyperf\ApiDocs\Annotation\ApiModel;
 use Hyperf\ApiDocs\Annotation\ApiModelProperty;
 use Hyperf\Di\Annotation\AnnotationCollector;
+use Hyperf\Di\Annotation\MultipleAnnotationInterface;
 use Hyperf\Di\ReflectionManager;
+use Hyperf\DTO\Annotation\Validation\BaseValidation;
 use Hyperf\DTO\Annotation\Validation\In;
+use Hyperf\DTO\Annotation\Validation\Regex;
 use Hyperf\DTO\Annotation\Validation\Required;
 use Hyperf\DTO\ApiAnnotation;
 use Hyperf\DTO\Scan\Property;
@@ -17,7 +20,9 @@ use Hyperf\DTO\Scan\PropertyManager;
 use OpenApi\Annotations\Schema;
 use OpenApi\Attributes as OA;
 use OpenApi\Generator;
+use ReflectionNamedType;
 use ReflectionProperty;
+use ReflectionUnionType;
 
 class SwaggerComponents
 {
@@ -97,6 +102,7 @@ class SwaggerComponents
             if ($inAnnotation !== null && empty($apiModelProperty->phpType)) {
                 $schema->enum = $inAnnotation->getValue();
             }
+            $this->applyValidationConstraints($schema, $sourceClassName, $fieldName, $reflectionProperty);
             $this->copySchemaType($schema, $property);
             if (! $isWritable && ! $isRequired) {
                 $this->markReadOnly($property);
@@ -127,13 +133,33 @@ class SwaggerComponents
 
         $data = $this->getProperties($className);
         $schema->properties = $data['propertyArr'];
-        /** @var ApiModel $apiModel */
+        /** @var ?ApiModel $apiModel */
         $apiModel = AnnotationCollector::getClassAnnotation($className, ApiModel::class);
         if ($apiModel) {
             $schema->description = $apiModel->value;
         }
         $data['requiredArr'] && $schema->required = $data['requiredArr'];
         return $this->schemas[$simpleClassName];
+    }
+
+    public function applyValidationConstraints(Schema $schema, string $sourceClassName, string $fieldName, ReflectionProperty $reflectionProperty): void
+    {
+        if ($schema->ref !== Generator::UNDEFINED) {
+            return;
+        }
+
+        if ($this->isNullableProperty($reflectionProperty)) {
+            $schema->nullable = true;
+        }
+
+        foreach ($this->collectValidationAnnotations($sourceClassName, $fieldName) as $validation) {
+            if ($validation->getCustomKey() !== '') {
+                continue;
+            }
+            foreach ($this->extractValidationRules($validation) as $rule) {
+                $this->applySingleValidationRule($schema, $rule);
+            }
+        }
     }
 
     protected function applySchemaType(Schema $schema, Property $property): void
@@ -225,11 +251,207 @@ class SwaggerComponents
 
     protected function copySchemaType(Schema $source, Schema $target): void
     {
-        foreach (['type', 'ref', 'items', 'enum'] as $field) {
+        foreach ([
+            'type',
+            'ref',
+            'items',
+            'enum',
+            'nullable',
+            'format',
+            'minimum',
+            'maximum',
+            'minLength',
+            'maxLength',
+            'minItems',
+            'maxItems',
+            'pattern',
+            'multipleOf',
+        ] as $field) {
             if ($source->{$field} !== Generator::UNDEFINED) {
                 $target->{$field} = $source->{$field};
             }
         }
+    }
+
+    protected function isNullableProperty(ReflectionProperty $reflectionProperty): bool
+    {
+        $type = $reflectionProperty->getType();
+        if ($type instanceof ReflectionNamedType) {
+            return $type->allowsNull() && $type->getName() !== 'mixed';
+        }
+        if ($type instanceof ReflectionUnionType) {
+            return $type->allowsNull();
+        }
+        return false;
+    }
+
+    /**
+     * @return BaseValidation[]
+     */
+    protected function collectValidationAnnotations(string $className, string $fieldName): array
+    {
+        $result = [];
+        foreach (ApiAnnotation::getClassProperty($className, $fieldName) as $annotation) {
+            if ($annotation instanceof MultipleAnnotationInterface) {
+                foreach ($annotation->toAnnotations() as $item) {
+                    if ($item instanceof BaseValidation) {
+                        $result[] = $item;
+                    }
+                }
+            } elseif ($annotation instanceof BaseValidation) {
+                $result[] = $annotation;
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * @return string[]
+     */
+    protected function extractValidationRules(BaseValidation $validation): array
+    {
+        $rule = $validation->getRule();
+        if ($validation instanceof Regex && is_string($rule)) {
+            return [$rule];
+        }
+        if (is_array($rule)) {
+            return array_values(array_filter($rule, static fn ($item): bool => is_string($item) && $item !== ''));
+        }
+        if (! is_string($rule) || $rule === '') {
+            return [];
+        }
+        if (str_starts_with(strtolower($rule), 'regex:')) {
+            return [$rule];
+        }
+        return array_values(array_filter(explode('|', $rule), static fn (string $item): bool => $item !== ''));
+    }
+
+    protected function applySingleValidationRule(Schema $schema, string $rule): void
+    {
+        $colonPos = strpos($rule, ':');
+        $ruleName = strtolower(trim($colonPos === false ? $rule : substr($rule, 0, $colonPos)));
+        $ruleParam = $colonPos === false ? '' : substr($rule, $colonPos + 1);
+
+        if ($ruleName === 'nullable') {
+            $schema->nullable = true;
+            return;
+        }
+
+        if ($schema->format === Generator::UNDEFINED) {
+            $format = match ($ruleName) {
+                'email' => 'email',
+                'url', 'active_url' => 'uri',
+                'date' => 'date',
+                'uuid' => 'uuid',
+                'ipv4' => 'ipv4',
+                'ipv6' => 'ipv6',
+                default => null,
+            };
+            if ($format !== null) {
+                $schema->format = $format;
+                return;
+            }
+        }
+
+        switch ($ruleName) {
+            case 'min':
+                $this->applyMinConstraint($schema, $ruleParam);
+                break;
+            case 'max':
+                $this->applyMaxConstraint($schema, $ruleParam);
+                break;
+            case 'between':
+                $parts = explode(',', $ruleParam, 2);
+                if (count($parts) === 2) {
+                    $this->applyMinConstraint($schema, $parts[0]);
+                    $this->applyMaxConstraint($schema, $parts[1]);
+                }
+                break;
+            case 'size':
+                $this->applyMinConstraint($schema, $ruleParam);
+                $this->applyMaxConstraint($schema, $ruleParam);
+                break;
+            case 'multiple_of':
+                if (in_array($schema->type, ['integer', 'number'], true) && is_numeric($ruleParam)) {
+                    $num = $this->toNumber($ruleParam);
+                    if ($num > 0) {
+                        $schema->multipleOf = $num;
+                    }
+                }
+                break;
+            case 'regex':
+                if (($schema->type === 'string' || $schema->type === Generator::UNDEFINED) && $ruleParam !== '') {
+                    $pattern = $this->stripPhpRegexDelimiters($ruleParam);
+                    if ($pattern !== '') {
+                        $schema->pattern = $pattern;
+                    }
+                }
+                break;
+        }
+    }
+
+    protected function applyMinConstraint(Schema $schema, string $raw): void
+    {
+        if (! is_numeric($raw)) {
+            return;
+        }
+        $value = $this->toNumber($raw);
+        if (in_array($schema->type, ['integer', 'number'], true)) {
+            $schema->minimum = $value;
+        } elseif ($schema->type === 'string' && $value >= 0) {
+            $schema->minLength = (int) $value;
+        } elseif ($schema->type === 'array' && $value >= 0) {
+            $schema->minItems = (int) $value;
+        }
+    }
+
+    protected function applyMaxConstraint(Schema $schema, string $raw): void
+    {
+        if (! is_numeric($raw)) {
+            return;
+        }
+        $value = $this->toNumber($raw);
+        if (in_array($schema->type, ['integer', 'number'], true)) {
+            $schema->maximum = $value;
+        } elseif ($schema->type === 'string' && $value >= 0) {
+            $schema->maxLength = (int) $value;
+        } elseif ($schema->type === 'array' && $value >= 0) {
+            $schema->maxItems = (int) $value;
+        }
+    }
+
+    protected function toNumber(string $raw): float|int
+    {
+        return str_contains($raw, '.') ? (float) $raw : (int) $raw;
+    }
+
+    protected function stripPhpRegexDelimiters(string $pattern): string
+    {
+        $pattern = trim($pattern);
+        if (strlen($pattern) < 2) {
+            return $pattern;
+        }
+        $open = $pattern[0];
+        $close = match ($open) {
+            '(' => ')',
+            '[' => ']',
+            '{' => '}',
+            '<' => '>',
+            '/', '#', '~', '@', '!', '%' => $open,
+            default => null,
+        };
+        if ($close === null) {
+            return $pattern;
+        }
+        $lastPos = strrpos($pattern, $close);
+        if ($lastPos === false || $lastPos === 0) {
+            return $pattern;
+        }
+        $modifiers = substr($pattern, $lastPos + 1);
+        if ($modifiers !== '' && ! preg_match('/^[imsxuADU]+$/', $modifiers)) {
+            return $pattern;
+        }
+        return substr($pattern, 1, $lastPos - 1);
     }
 
     protected function markReadOnly(OA\Property $property): void

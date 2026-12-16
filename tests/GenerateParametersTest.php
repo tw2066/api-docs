@@ -11,6 +11,8 @@ use Hyperf\Di\Annotation\AnnotationCollector;
 use Hyperf\Di\MethodDefinitionCollectorInterface;
 use Hyperf\Di\ReflectionType;
 use Hyperf\DTO\Annotation\JSONField;
+use Hyperf\DTO\Annotation\Validation\Between;
+use Hyperf\DTO\Annotation\Validation\Email;
 use Hyperf\DTO\Annotation\Validation\Required;
 use Hyperf\DTO\JsonMapper;
 use Hyperf\DTO\Scan\MethodParameter;
@@ -23,6 +25,7 @@ use HyperfTest\ApiDocs\Request\InputAccessibility;
 use HyperfTest\ApiDocs\Request\PrivateAlias;
 use HyperfTest\ApiDocs\Request\SchemaPayment;
 use HyperfTest\ApiDocs\Request\SchemaPaymentInterface;
+use HyperfTest\ApiDocs\Request\ValidationConstraintSchema;
 use Mockery as m;
 use OpenApi\Generator;
 use PHPUnit\Framework\TestCase;
@@ -225,6 +228,21 @@ class GenerateParametersTest extends TestCase
         $this->assertSame('array', $schema->type);
         $this->assertSame('array', $schema->items->type);
         $this->assertSame('#/components/schemas/SchemaPayment', $schema->items->items->ref);
+    }
+
+    public function testQueryParametersIncludeValidationConstraintsAndNullable(): void
+    {
+        (new Email())->collectProperty(ValidationConstraintSchema::class, 'email');
+        (new Between(1, 100))->collectProperty(ValidationConstraintSchema::class, 'age');
+
+        $parameters = $this->parametersByName(
+            $this->createGenerateParameters()->getParameterArrByClass(ValidationConstraintSchema::class, 'query')
+        );
+
+        $this->assertTrue($parameters['email']->schema->nullable);
+        $this->assertSame('email', $parameters['email']->schema->format);
+        $this->assertSame(1, $parameters['age']->schema->minimum);
+        $this->assertSame(100, $parameters['age']->schema->maximum);
     }
 
     private function reflectionType(string $type, string $name, bool $allowsNull = false, bool $defaultValueAvailable = false): ReflectionType

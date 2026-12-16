@@ -172,6 +172,7 @@ class GenerateParameters
                     $schema->enum = $inAnnotation->getValue();
                 }
             }
+            $this->swaggerComponents->applyValidationConstraints($schema, $parameterClassName, $fieldName, $reflectionProperty);
 
             $parameter = new OA\Parameter();
             $parameter->name = $propertyManager?->alias ?? $fieldName;
