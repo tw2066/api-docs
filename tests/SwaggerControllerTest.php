@@ -142,6 +142,52 @@ class SwaggerControllerTest extends TestCase
         $this->assertStringContainsString('https://cdn.example.com/swagger-ui', (string) $response->getBody());
     }
 
+    public function testControllerReadsFilesCreatedAfterInstantiation(): void
+    {
+        $lazyDir = $this->tempDir . '/lazy';
+        $config = m::mock(SwaggerConfig::class);
+        $config->shouldReceive('getOutputDir')->andReturn($lazyDir);
+        $config->shouldReceive('getPrefixUrl')->andReturn('/swagger');
+        $config->shouldReceive('getSwagger')->andReturn([]);
+        $config->shouldReceive('getFormat')->andReturn('json');
+
+        // 构造时目录尚未创建，不应抛异常
+        $controller = new SwaggerController(
+            $config,
+            $this->createMockResponse(),
+            m::mock(SwaggerOpenApi::class),
+            new SwaggerLlms()
+        );
+
+        mkdir($lazyDir, 0755, true);
+        file_put_contents($lazyDir . '/http.json', json_encode([
+            'openapi' => '3.0.0',
+            'info' => ['title' => 'Lazy API', 'version' => '1.0.0'],
+            'paths' => [],
+        ]));
+
+        try {
+            $jsonResponse = $controller->getJsonFile('http');
+            $this->assertSame('application/json;charset=utf-8', $jsonResponse->getHeaderLine('content-type'));
+
+            $mdResponse = $controller->llmsMd('http');
+            $this->assertStringContainsString('# Lazy API', (string) $mdResponse->getBody());
+        } finally {
+            @unlink($lazyDir . '/http.json');
+            @rmdir($lazyDir);
+        }
+    }
+
+    public function testControllerBlocksPathTraversalInOpenApiFile(): void
+    {
+        $controller = $this->createController('json');
+
+        $this->expectException(ApiDocsException::class);
+        $this->expectExceptionMessage('File not found: ../secret.json');
+
+        $controller->getJsonFile('../secret');
+    }
+
     private function createController(string $format): SwaggerController
     {
         $config = m::mock(SwaggerConfig::class);

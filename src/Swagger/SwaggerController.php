@@ -22,11 +22,11 @@ class SwaggerController
 
     protected string $docsWebPath = __DIR__ . '/../web';
 
-    protected string $outputDir;
+    protected string $outputDir = '';
 
-    protected array $uiFileList;
+    protected array $uiFileList = [];
 
-    protected array $swaggerFileList;
+    protected array $swaggerFileList = [];
 
     public function __construct(
         protected SwaggerConfig $swaggerConfig,
@@ -35,39 +35,34 @@ class SwaggerController
         protected SwaggerLlms $swaggerLlms,
     ) {
         $this->outputDir = $this->swaggerConfig->getOutputDir();
-        $this->uiFileList = is_dir($this->swaggerUiPath) ? scandir($this->swaggerUiPath) : [];
-        if (! is_dir($this->outputDir) || ($swaggerFileList = scandir($this->outputDir)) === false) {
-            throw ApiDocsException::directoryCreationFailed($this->outputDir);
-        }
-        $this->swaggerFileList = $swaggerFileList;
     }
 
     public function getFile(string $file): PsrResponseInterface
     {
-        if (! in_array($file, $this->uiFileList)) {
+        $filePath = $this->resolveSafeFile($this->swaggerUiPath, $file);
+        if ($filePath === null) {
             throw ApiDocsException::fileNotFound($file);
         }
-        $file = $this->swaggerUiPath . '/' . $file;
-        return $this->fileResponse($file);
+        return $this->fileResponse($filePath);
     }
 
     public function getJsonFile(string $httpName): PsrResponseInterface
     {
         $file = $httpName . '.json';
-        if (! in_array($file, $this->swaggerFileList)) {
+        $filePath = $this->resolveSafeFile($this->outputDir, $file);
+        if ($filePath === null) {
             throw ApiDocsException::fileNotFound($file);
         }
-        $filePath = $this->outputDir . '/' . $file;
         return $this->fileResponse($filePath)->withHeader('content-type', 'application/json;charset=utf-8');
     }
 
     public function getYamlFile(string $httpName): PsrResponseInterface
     {
         $file = $httpName . '.yaml';
-        if (! in_array($file, $this->swaggerFileList)) {
+        $filePath = $this->resolveSafeFile($this->outputDir, $file);
+        if ($filePath === null) {
             throw ApiDocsException::fileNotFound($file);
         }
-        $filePath = $this->outputDir . '/' . $file;
         return $this->fileResponse($filePath)->withHeader('content-type', 'text/yaml;charset=utf-8');
     }
 
@@ -99,12 +94,28 @@ class SwaggerController
         $format = $this->swaggerConfig->getFormat();
         $candidates = array_values(array_unique([$format, 'json', 'yaml']));
         foreach ($candidates as $ext) {
-            $file = $httpName . '.' . $ext;
-            if (in_array($file, $this->swaggerFileList, true)) {
-                return $this->outputDir . '/' . $file;
+            $filePath = $this->resolveSafeFile($this->outputDir, $httpName . '.' . $ext);
+            if ($filePath !== null) {
+                return $filePath;
             }
         }
         throw ApiDocsException::fileNotFound($httpName . '.' . $format);
+    }
+
+    protected function resolveSafeFile(string $baseDir, string $fileName): ?string
+    {
+        if ($fileName === '' || $fileName === '.' || $fileName === '..' || str_contains($fileName, "\0") || basename($fileName) !== $fileName) {
+            return null;
+        }
+        $realBaseDir = realpath($baseDir);
+        if ($realBaseDir === false) {
+            return null;
+        }
+        $realFilePath = realpath($realBaseDir . DIRECTORY_SEPARATOR . $fileName);
+        if ($realFilePath === false || ! is_file($realFilePath) || ! str_starts_with($realFilePath, $realBaseDir . DIRECTORY_SEPARATOR)) {
+            return null;
+        }
+        return $realFilePath;
     }
 
     protected function htmlResponse(string $contents): PsrResponseInterface
