@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hyperf\ApiDocs\Swagger;
 
+use Hyperf\Di\ReflectionManager;
 use Hyperf\DTO\DtoCommon;
 use Hyperf\DTO\JsonMapper;
 use Hyperf\DTO\Mapper;
@@ -18,6 +19,13 @@ class SwaggerCommon extends DtoCommon
     protected array $classNameCache = [];
 
     protected array $simpleClassNameCache = [];
+
+    /**
+     * 用于读取构造函数体内动态赋值的默认值兜底，按类名缓存最多实例化一次.
+     *
+     * @var array<string, ?object>
+     */
+    protected array $defaultInstanceCache = [];
 
     private ?JsonMapper $dtoMapper = null;
 
@@ -57,6 +65,7 @@ class SwaggerCommon extends DtoCommon
     {
         $this->classNameCache = [];
         $this->simpleClassNameCache = [];
+        $this->defaultInstanceCache = [];
     }
 
     /**
@@ -132,20 +141,53 @@ class SwaggerCommon extends DtoCommon
 
     public function getPropertyDefaultValue(string $className, ReflectionProperty $reflectionProperty): mixed
     {
-        $default = Generator::UNDEFINED;
-        try {
-            $obj = \Hyperf\Support\make($className);
-            if ($reflectionProperty->isInitialized($obj)) {
-                $default = $reflectionProperty->getValue($obj);
-            }
-        } catch (Throwable) {
-            $fieldName = $reflectionProperty->getName();
-            $classVars = get_class_vars($className);
-            if (isset($classVars[$fieldName])) {
-                $default = $classVars[$fieldName];
-            }
+        if ($reflectionProperty->hasDefaultValue()) {
+            return $reflectionProperty->getDefaultValue();
         }
-        return $default;
+
+        if ($reflectionProperty->isPromoted()) {
+            $declaringConstructor = $reflectionProperty->getDeclaringClass()->getConstructor();
+            if ($declaringConstructor !== null) {
+                $fieldName = $reflectionProperty->getName();
+                foreach ($declaringConstructor->getParameters() as $parameter) {
+                    if ($parameter->getName() === $fieldName) {
+                        return $parameter->isDefaultValueAvailable() ? $parameter->getDefaultValue() : Generator::UNDEFINED;
+                    }
+                }
+            }
+            return Generator::UNDEFINED;
+        }
+
+        // 无构造函数时，未声明默认值的有类型属性不会被初始化，直接跳过实例化。
+        $targetConstructor = ReflectionManager::reflectClass($className)->getConstructor();
+        if ($targetConstructor === null) {
+            return Generator::UNDEFINED;
+        }
+
+        $obj = $this->getCachedDefaultInstance($className);
+        if ($obj !== null) {
+            return $reflectionProperty->isInitialized($obj) ? $reflectionProperty->getValue($obj) : Generator::UNDEFINED;
+        }
+
+        $fieldName = $reflectionProperty->getName();
+        $classVars = get_class_vars($className);
+        if (isset($classVars[$fieldName])) {
+            return $classVars[$fieldName];
+        }
+        return Generator::UNDEFINED;
+    }
+
+    protected function getCachedDefaultInstance(string $className): ?object
+    {
+        if (array_key_exists($className, $this->defaultInstanceCache)) {
+            return $this->defaultInstanceCache[$className];
+        }
+        try {
+            $this->defaultInstanceCache[$className] = \Hyperf\Support\make($className);
+        } catch (Throwable) {
+            $this->defaultInstanceCache[$className] = null;
+        }
+        return $this->defaultInstanceCache[$className];
     }
 
     private function getSimpleClassNameNum(string $className, int $num = 0): string

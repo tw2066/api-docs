@@ -10,9 +10,11 @@ use Hyperf\Di\MethodDefinitionCollector;
 use Hyperf\Di\MethodDefinitionCollectorInterface;
 use HyperfTest\ApiDocs\Request\SchemaPaymentInterface;
 use Mockery as m;
+use OpenApi\Generator;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerInterface;
 use ReflectionClass;
+use ReflectionProperty;
 
 /**
  * @internal
@@ -173,5 +175,71 @@ class SwaggerCommonTest extends TestCase
 
         $this->assertEquals('TestClass', $swaggerCommon1->getSimpleClassName('Hyperf\ApiDocs\TestClass'));
         $this->assertEquals('TestClass', $swaggerCommon2->getSimpleClassName('Hyperf\ApiDocs\TestClass'));
+    }
+
+    public function testGetPropertyDefaultValueAvoidsUnnecessaryInstantiation(): void
+    {
+        DefaultValueFixture::$constructCount = 0;
+        $swaggerCommon = new SwaggerCommon();
+
+        $this->assertSame('hello', $swaggerCommon->getPropertyDefaultValue(DefaultValueFixture::class, new ReflectionProperty(DefaultValueFixture::class, 'name')));
+        $this->assertSame(18, $swaggerCommon->getPropertyDefaultValue(DefaultValueFixture::class, new ReflectionProperty(DefaultValueFixture::class, 'age')));
+        $this->assertSame(Generator::UNDEFINED, $swaggerCommon->getPropertyDefaultValue(DefaultValueFixture::class, new ReflectionProperty(DefaultValueFixture::class, 'requiredPromoted')));
+        $this->assertSame(0, DefaultValueFixture::$constructCount);
+
+        // 无构造函数的未初始化类型属性直接跳过实例化
+        $this->assertSame(Generator::UNDEFINED, $swaggerCommon->getPropertyDefaultValue(PlainNoConstructorFixture::class, new ReflectionProperty(PlainNoConstructorFixture::class, 'id')));
+    }
+
+    public function testGetPropertyDefaultValueCachesInstanceForConstructorAssignedProperties(): void
+    {
+        ConstructorAssignedFixture::$constructCount = 0;
+        $swaggerCommon = new SwaggerCommon();
+
+        $this->assertSame('init-a', $swaggerCommon->getPropertyDefaultValue(ConstructorAssignedFixture::class, new ReflectionProperty(ConstructorAssignedFixture::class, 'a')));
+        $this->assertSame('init-b', $swaggerCommon->getPropertyDefaultValue(ConstructorAssignedFixture::class, new ReflectionProperty(ConstructorAssignedFixture::class, 'b')));
+        $this->assertSame(Generator::UNDEFINED, $swaggerCommon->getPropertyDefaultValue(ConstructorAssignedFixture::class, new ReflectionProperty(ConstructorAssignedFixture::class, 'uninitialized')));
+        $this->assertSame(1, ConstructorAssignedFixture::$constructCount);
+
+        $swaggerCommon->simpleClassNameClear();
+        $this->assertSame('init-a', $swaggerCommon->getPropertyDefaultValue(ConstructorAssignedFixture::class, new ReflectionProperty(ConstructorAssignedFixture::class, 'a')));
+        $this->assertSame(2, ConstructorAssignedFixture::$constructCount);
+    }
+}
+
+class DefaultValueFixture
+{
+    public static int $constructCount = 0;
+
+    public string $name = 'hello';
+
+    public function __construct(
+        public string $requiredPromoted,
+        public int $age = 18,
+    ) {
+        ++self::$constructCount;
+    }
+}
+
+class PlainNoConstructorFixture
+{
+    public int $id;
+}
+
+class ConstructorAssignedFixture
+{
+    public static int $constructCount = 0;
+
+    public string $a;
+
+    public string $b;
+
+    public string $uninitialized;
+
+    public function __construct()
+    {
+        ++self::$constructCount;
+        $this->a = 'init-a';
+        $this->b = 'init-b';
     }
 }
