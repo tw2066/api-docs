@@ -7,7 +7,9 @@ namespace Hyperf\ApiDocs\Swagger;
 use Hyperf\ApiDocs\Annotation\Api;
 use Hyperf\ApiDocs\Exception\ApiDocsException;
 use Hyperf\ApiDocs\Listener\BootAppRouteListener;
+use Hyperf\Context\Context;
 use Psr\Http\Message\ResponseInterface as PsrResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
 
 #[Api(hidden: true)]
 class SwaggerUiController extends SwaggerController
@@ -35,7 +37,7 @@ class SwaggerUiController extends SwaggerController
     {
         $filePath = $this->docsWebPath . '/redoc.html';
         $contents = file_get_contents($filePath);
-        $contents = str_replace('{{$url}}', $this->getSwaggerFileUrl(BootAppRouteListener::$httpServerName), $contents);
+        $contents = str_replace('{{$url}}', $this->getSwaggerFileUrl($this->resolveUiServerName()), $contents);
         return $this->htmlResponse($contents);
     }
 
@@ -44,7 +46,7 @@ class SwaggerUiController extends SwaggerController
         // https://rapidocweb.com/examples.html
         $filePath = $this->docsWebPath . '/rapidoc.html';
         $contents = file_get_contents($filePath);
-        $contents = str_replace('{{$url}}', BootAppRouteListener::$httpServerName . '.' . $this->swaggerConfig->getFormat(), $contents);
+        $contents = str_replace('{{$url}}', $this->resolveUiServerName() . '.' . $this->swaggerConfig->getFormat(), $contents);
         return $this->htmlResponse($contents);
     }
 
@@ -114,6 +116,21 @@ class SwaggerUiController extends SwaggerController
     {
         $file = $this->docsWebPath . '/favicon.png';
         return $this->fileResponse($file);
+    }
+
+    protected function resolveUiServerName(): string
+    {
+        $request = Context::get(ServerRequestInterface::class);
+        if ($request instanceof ServerRequestInterface) {
+            $server = $request->getQueryParams()['server'] ?? null;
+            if (is_string($server) && $server !== '' && in_array($server, $this->swaggerOpenApi->serverNameAll, true)) {
+                return $server;
+            }
+        }
+        if (isset(BootAppRouteListener::$httpServerName) && BootAppRouteListener::$httpServerName !== '') {
+            return BootAppRouteListener::$httpServerName;
+        }
+        return $this->swaggerOpenApi->serverNameAll[0] ?? 'http';
     }
 
     protected function sanitizeFilePath(string $file): string

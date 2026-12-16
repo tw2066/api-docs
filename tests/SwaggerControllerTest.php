@@ -5,17 +5,20 @@ declare(strict_types=1);
 namespace HyperfTest\ApiDocs;
 
 use Hyperf\ApiDocs\Exception\ApiDocsException;
+use Hyperf\ApiDocs\Listener\BootAppRouteListener;
 use Hyperf\ApiDocs\Swagger\SwaggerConfig;
 use Hyperf\ApiDocs\Swagger\SwaggerController;
 use Hyperf\ApiDocs\Swagger\SwaggerLlms;
 use Hyperf\ApiDocs\Swagger\SwaggerOpenApi;
 use Hyperf\ApiDocs\Swagger\SwaggerUiController;
+use Hyperf\Context\Context;
 use Hyperf\HttpMessage\Server\Response as PsrResponse;
 use Hyperf\HttpMessage\Stream\SwooleFileStream;
 use Hyperf\HttpMessage\Stream\SwooleStream;
 use Hyperf\HttpServer\Contract\ResponseInterface;
 use Mockery as m;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\StreamInterface;
 use ReflectionMethod;
 use ReflectionProperty;
@@ -37,6 +40,7 @@ class SwaggerControllerTest extends TestCase
 
     protected function tearDown(): void
     {
+        Context::destroy(ServerRequestInterface::class);
         m::close();
         if (is_dir($this->tempDir)) {
             foreach (scandir($this->tempDir) ?: [] as $item) {
@@ -186,6 +190,53 @@ class SwaggerControllerTest extends TestCase
         $this->expectExceptionMessage('File not found: ../secret.json');
 
         $controller->getJsonFile('../secret');
+    }
+
+    public function testRedocAndRapidocSupportServerQueryWithWhitelist(): void
+    {
+        $config = m::mock(SwaggerConfig::class);
+        $config->shouldReceive('getOutputDir')->andReturn($this->tempDir);
+        $config->shouldReceive('getPrefixUrl')->andReturn('/swagger');
+        $config->shouldReceive('getFormat')->andReturn('json');
+
+        $openApi = m::mock(SwaggerOpenApi::class);
+        $openApi->serverNameAll = ['http', 'admin'];
+        BootAppRouteListener::$httpServerName = 'http';
+
+        $controller = new SwaggerUiController(
+            $config,
+            $this->createMockResponse(),
+            $openApi,
+            new SwaggerLlms()
+        );
+
+        $validRequest = m::mock(ServerRequestInterface::class);
+        $validRequest->shouldReceive('getQueryParams')->andReturn(['server' => 'admin']);
+        Context::set(ServerRequestInterface::class, $validRequest);
+
+        $this->assertStringContainsString('/swagger/admin.json', (string) $controller->redoc()->getBody());
+        $this->assertStringContainsString('admin.json', (string) $controller->rapidoc()->getBody());
+
+        // 非白名单 server 自动回退主 HTTP Server
+        $invalidRequest = m::mock(ServerRequestInterface::class);
+        $invalidRequest->shouldReceive('getQueryParams')->andReturn(['server' => '../evil']);
+        Context::set(ServerRequestInterface::class, $invalidRequest);
+
+        $this->assertStringContainsString('/swagger/http.json', (string) $controller->redoc()->getBody());
+        $this->assertStringContainsString('http.json', (string) $controller->rapidoc()->getBody());
+    }
+
+    public function testSwaggerOpenApiDeduplicatesServerNames(): void
+    {
+        $config = m::mock(SwaggerConfig::class);
+        $config->shouldReceive('getSwagger')->andReturn([]);
+
+        $openApi = new SwaggerOpenApi($config);
+        $openApi->init('http');
+        $openApi->init('admin');
+        $openApi->init('http');
+
+        $this->assertSame(['http', 'admin'], $openApi->serverNameAll);
     }
 
     private function createController(string $format): SwaggerController

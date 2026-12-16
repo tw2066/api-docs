@@ -45,7 +45,9 @@ class SwaggerOpenApi
         $this->setComponentsSecuritySchemes();
         $this->setSecurity();
         $this->setExternalDocs();
-        $this->serverNameAll[] = $serverName;
+        if (! in_array($serverName, $this->serverNameAll, true)) {
+            $this->serverNameAll[] = $serverName;
+        }
     }
 
     public function clean(): void
