@@ -9,14 +9,17 @@ use Hyperf\ApiDocs\Annotation\ApiModelProperty;
 use Hyperf\Di\Annotation\AnnotationCollector;
 use Hyperf\Di\Annotation\MultipleAnnotationInterface;
 use Hyperf\Di\ReflectionManager;
+use Hyperf\DTO\Annotation\Dto;
 use Hyperf\DTO\Annotation\Validation\BaseValidation;
 use Hyperf\DTO\Annotation\Validation\In;
 use Hyperf\DTO\Annotation\Validation\Regex;
 use Hyperf\DTO\Annotation\Validation\Required;
 use Hyperf\DTO\ApiAnnotation;
+use Hyperf\DTO\DtoConfig;
 use Hyperf\DTO\Scan\Property;
 use Hyperf\DTO\Scan\PropertyEnum;
 use Hyperf\DTO\Scan\PropertyManager;
+use Hyperf\DTO\Type\Convert;
 use OpenApi\Annotations\Schema;
 use OpenApi\Attributes as OA;
 use OpenApi\Generator;
@@ -28,10 +31,25 @@ class SwaggerComponents
 {
     protected array $schemas = [];
 
+    /**
+     * 已生成的 Schema 名称映射：cacheKey => schemaName.
+     *
+     * @var array<string, string>
+     */
+    protected array $schemaNames = [];
+
+    /**
+     * 类在响应上下文下是否存在字段转换差异的缓存：className => bool.
+     *
+     * @var array<string, bool>
+     */
+    protected array $responseDiffCache = [];
+
     public function __construct(
         protected SwaggerCommon $common,
         protected PropertyManager $propertyManager,
         protected ?GenerateProxyClass $generateProxyClass,
+        protected ?DtoConfig $dtoConfig,
     ) {
     }
 
@@ -43,9 +61,11 @@ class SwaggerComponents
     public function setSchemas(array $schemas): void
     {
         $this->schemas = $schemas;
+        $this->schemaNames = [];
+        $this->responseDiffCache = [];
     }
 
-    public function getProperties(string $className): array
+    public function getProperties(string $className, bool $isResponse = false): array
     {
         if (empty($className)) {
             return ['propertyArr' => [], 'requiredArr' => []];
@@ -53,6 +73,7 @@ class SwaggerComponents
 
         $this->common->syncDtoMapper();
         $rc = ReflectionManager::reflectClass($className);
+        $responseConvert = $isResponse ? $this->resolveResponseConvert($className) : null;
         $propertyArr = [];
         $requiredArr = [];
         foreach ($rc->getProperties() as $reflectionProperty) {
@@ -84,7 +105,7 @@ class SwaggerComponents
             }
 
             $property = new OA\Property();
-            $property->property = $propertyManager->alias ?? $fieldName;
+            $property->property = $this->resolvePropertyName($fieldName, $propertyManager->alias, $responseConvert);
             $apiModelProperty->value !== null && $property->description = $apiModelProperty->value;
             if ($isRequired) {
                 // 验证发生在 DTO 映射前，不可写属性仍可能是请求必填字段。
@@ -96,8 +117,8 @@ class SwaggerComponents
                 $property->default = $this->common->getPropertyDefaultValue($className, $reflectionProperty);
             }
             $schema = $apiModelProperty->phpType
-                ? $this->createSchema(type: $apiModelProperty->phpType, namespace: $rc->getNamespaceName())
-                : $this->createSchema($propertyManager);
+                ? $this->createSchema(type: $apiModelProperty->phpType, namespace: $rc->getNamespaceName(), isResponse: $isResponse)
+                : $this->createSchema($propertyManager, isResponse: $isResponse);
             $inAnnotation = ApiAnnotation::getProperty($sourceClassName, $fieldName, In::class)?->toAnnotations()[0];
             if ($inAnnotation !== null && empty($apiModelProperty->phpType)) {
                 $schema->enum = $inAnnotation->getValue();
@@ -112,34 +133,52 @@ class SwaggerComponents
         return ['propertyArr' => $propertyArr, 'requiredArr' => $requiredArr];
     }
 
-    public function createSchema(?Property $property = null, ?string $type = null, string $namespace = ''): Schema
+    public function createSchema(?Property $property = null, ?string $type = null, string $namespace = '', bool $isResponse = false): Schema
     {
         $property ??= $this->propertyManager->createPropertyFromType($type, $namespace);
         $schema = new OA\Schema();
-        $this->applySchemaType($schema, $property);
+        $this->applySchemaType($schema, $property, $isResponse);
         return $schema;
     }
 
-    public function generateSchemas(string $className)
+    public function generateSchemas(string $className, bool $isResponse = false)
     {
-        $simpleClassName = $this->common->getSimpleClassName($className);
-        if (isset($this->schemas[$simpleClassName])) {
-            return $this->schemas[$simpleClassName];
-        }
-        $schema = new OA\Schema();
-        $schema->schema = $simpleClassName;
-        // 先登记再解析属性，防止循环引用类（A ↔ B）导致无限递归。
-        $this->schemas[$simpleClassName] = $schema;
+        $normalizedClass = ltrim($className, '\\');
+        $hasDiff = $this->hasResponseSchemaDifference($normalizedClass);
+        $cacheKey = $hasDiff ? ($isResponse ? 'response:' : 'request:') . $normalizedClass : $normalizedClass;
 
-        $data = $this->getProperties($className);
+        if (isset($this->schemaNames[$cacheKey], $this->schemas[$this->schemaNames[$cacheKey]])) {
+            return $this->schemas[$this->schemaNames[$cacheKey]];
+        }
+
+        $simpleClassName = $this->common->getSimpleClassName($normalizedClass);
+        if (isset($this->schemas[$simpleClassName])) {
+            if (! $hasDiff) {
+                $this->schemaNames[$cacheKey] = $simpleClassName;
+                return $this->schemas[$simpleClassName];
+            }
+            $suffix = $isResponse ? 'Response' : 'Request';
+            $schemaName = $this->allocateSchemaName($simpleClassName . $suffix, $cacheKey);
+        } else {
+            $schemaName = $simpleClassName;
+        }
+
+        $schema = new OA\Schema();
+        $schema->schema = $schemaName;
+        // 先登记再解析属性，防止循环引用类（A ↔ B）导致无限递归。
+        $this->schemaNames[$cacheKey] = $schemaName;
+        $this->schemas[$schemaName] = $schema;
+
+        $data = $this->getProperties($normalizedClass, $isResponse);
         $schema->properties = $data['propertyArr'];
+        $sourceClassName = $this->generateProxyClass?->getSourceClassname($normalizedClass) ?? $normalizedClass;
         /** @var ?ApiModel $apiModel */
-        $apiModel = AnnotationCollector::getClassAnnotation($className, ApiModel::class);
+        $apiModel = AnnotationCollector::getClassAnnotation($sourceClassName, ApiModel::class);
         if ($apiModel) {
             $schema->description = $apiModel->value;
         }
         $data['requiredArr'] && $schema->required = $data['requiredArr'];
-        return $this->schemas[$simpleClassName];
+        return $this->schemas[$schemaName];
     }
 
     public function applyValidationConstraints(Schema $schema, string $sourceClassName, string $fieldName, ReflectionProperty $reflectionProperty): void
@@ -162,22 +201,22 @@ class SwaggerComponents
         }
     }
 
-    protected function applySchemaType(Schema $schema, Property $property): void
+    protected function applySchemaType(Schema $schema, Property $property, bool $isResponse = false): void
     {
         if ($property->enum !== null) {
             $this->applyEnum($schema, $property->enum);
             return;
         }
         if ($property->phpSimpleType === 'array') {
-            $this->applyArrayType($schema, $property);
+            $this->applyArrayType($schema, $property, $isResponse);
             return;
         }
         if ($property->className !== null) {
-            $this->applyClassType($schema, $property->className);
+            $this->applyClassType($schema, $property->className, $isResponse);
             return;
         }
         if ($property->interfaceName !== null) {
-            $this->applyClassType($schema, $property->interfaceName);
+            $this->applyClassType($schema, $property->interfaceName, $isResponse);
             return;
         }
 
@@ -187,7 +226,7 @@ class SwaggerComponents
         }
     }
 
-    protected function applyArrayType(Schema $schema, Property $property): void
+    protected function applyArrayType(Schema $schema, Property $property, bool $isResponse = false): void
     {
         $depth = max(1, $property->arrayDepth);
         $current = $schema;
@@ -198,11 +237,11 @@ class SwaggerComponents
         }
 
         if ($property->arrClassName !== null) {
-            $this->applyClassType($current, $property->arrClassName);
+            $this->applyClassType($current, $property->arrClassName, $isResponse);
             return;
         }
         if ($property->arrInterfaceName !== null) {
-            $this->applyClassType($current, $property->arrInterfaceName);
+            $this->applyClassType($current, $property->arrInterfaceName, $isResponse);
             return;
         }
         $type = $this->common->getSwaggerType($property->arrSimpleType);
@@ -214,7 +253,7 @@ class SwaggerComponents
         }
     }
 
-    protected function applyClassType(Schema $schema, string $className): void
+    protected function applyClassType(Schema $schema, string $className, bool $isResponse = false): void
     {
         $mappedClass = $this->common->resolveDtoClass($className);
         if ($mappedClass === null) {
@@ -227,8 +266,8 @@ class SwaggerComponents
             return;
         }
 
-        $schema->ref = $this->common->getComponentsName($mappedClass);
-        $this->generateSchemas($mappedClass);
+        $generatedSchema = $this->generateSchemas($mappedClass, $isResponse);
+        $schema->ref = '#/components/schemas/' . $generatedSchema->schema;
     }
 
     protected function applyEnumClass(Schema $schema, string $enumClass): void
@@ -474,5 +513,176 @@ class SwaggerComponents
             $this->common->getTypeName($reflectionProperty),
             $reflectionProperty->getDeclaringClass()->getNamespaceName(),
         );
+    }
+
+    /**
+     * 解析类在响应序列化时生效的字段名转换策略，与 DtoProxyClass 保持一致：
+     * 类级 #[Dto(responseConvert)] > 全局 responses_global_convert（仅对被 DTO 代理扫描的类生效）。
+     */
+    protected function resolveResponseConvert(string $className): ?Convert
+    {
+        $sourceClassName = $this->generateProxyClass?->getSourceClassname($className) ?? $className;
+        $dtoAnnotation = $this->getDtoAnnotation($sourceClassName);
+        if ($dtoAnnotation?->responseConvert !== null) {
+            return $dtoAnnotation->responseConvert;
+        }
+
+        $globalConvert = $this->dtoConfig?->getResponsesGlobalConvert();
+        if ($globalConvert === null) {
+            return null;
+        }
+        if ($dtoAnnotation !== null || $this->hasDeclaredJsonField($sourceClassName)) {
+            return $globalConvert;
+        }
+        return null;
+    }
+
+    /**
+     * 计算属性在文档中的最终字段名：#[JSONField] 显式别名 > 响应转换策略 > 原属性名。
+     */
+    protected function resolvePropertyName(string $fieldName, ?string $alias, ?Convert $responseConvert): string
+    {
+        if ($alias !== null && $alias !== $fieldName) {
+            return $alias;
+        }
+        if ($responseConvert !== null) {
+            return $responseConvert->getValue($fieldName);
+        }
+        return $alias ?? $fieldName;
+    }
+
+    protected function getDtoAnnotation(string $className): ?Dto
+    {
+        /** @var ?Dto $annotation */
+        $annotation = AnnotationCollector::getClassAnnotation($className, Dto::class);
+        if ($annotation !== null) {
+            return $annotation;
+        }
+        $rc = ReflectionManager::reflectClass($className);
+        $attribute = $rc->getAttributes(Dto::class)[0] ?? null;
+        return $attribute?->newInstance();
+    }
+
+    protected function hasDeclaredJsonField(string $className): bool
+    {
+        $rc = ReflectionManager::reflectClass($className);
+        foreach ($rc->getProperties() as $reflectionProperty) {
+            if ($reflectionProperty->isStatic()) {
+                continue;
+            }
+            if ($reflectionProperty->getDeclaringClass()->getName() !== $className) {
+                continue;
+            }
+            if ($this->propertyManager->getProperty($className, $reflectionProperty->getName())?->alias !== null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 判断类（含其嵌套子对象）在响应上下文下的 Schema 是否与请求上下文存在差异.
+     *
+     * @param array<string, true> $visiting
+     */
+    protected function hasResponseSchemaDifference(string $className, array &$visiting = [], bool &$hitCycle = false): bool
+    {
+        $className = ltrim($className, '\\');
+        if (isset($this->responseDiffCache[$className])) {
+            return $this->responseDiffCache[$className];
+        }
+        if (isset($visiting[$className])) {
+            $hitCycle = true;
+            return false;
+        }
+
+        $visiting[$className] = true;
+        $localHitCycle = false;
+        try {
+            $this->common->syncDtoMapper();
+            $rc = ReflectionManager::reflectClass($className);
+            $sourceClassName = $this->generateProxyClass?->getSourceClassname($className) ?? $className;
+            $responseConvert = $this->resolveResponseConvert($className);
+            $nestedClasses = [];
+
+            foreach ($rc->getProperties() as $reflectionProperty) {
+                $fieldName = $reflectionProperty->getName();
+                if ($reflectionProperty->isStatic()) {
+                    continue;
+                }
+                $propertyManager = $this->propertyManager->getProperty($className, $fieldName);
+                if ($propertyManager === null) {
+                    $propertyManager = $this->buildPropertyFromReflection($reflectionProperty);
+                }
+                $apiModelProperty = ApiAnnotation::getProperty($sourceClassName, $fieldName, ApiModelProperty::class) ?: new ApiModelProperty();
+                if ($apiModelProperty->hidden) {
+                    continue;
+                }
+                $requiredAnnotation = ApiAnnotation::getProperty($sourceClassName, $fieldName, Required::class)?->toAnnotations()[0];
+                $isRequired = $apiModelProperty->required || $requiredAnnotation !== null;
+                [, $accessor] = $this->common->inspectDtoProperty($rc, $fieldName);
+                if (! $reflectionProperty->isPublic()
+                    && $accessor === null
+                    && $propertyManager->alias === null
+                    && ! $isRequired
+                ) {
+                    continue;
+                }
+
+                $requestName = $propertyManager->alias ?? $fieldName;
+                $responseName = $this->resolvePropertyName($fieldName, $propertyManager->alias, $responseConvert);
+                if ($requestName !== $responseName) {
+                    return $this->responseDiffCache[$className] = true;
+                }
+
+                $targetProperty = $apiModelProperty->phpType
+                    ? $this->propertyManager->createPropertyFromType($apiModelProperty->phpType, $rc->getNamespaceName())
+                    : $propertyManager;
+                $targetClass = $this->extractReferencedClass($targetProperty);
+                if ($targetClass !== null) {
+                    $nestedClasses[] = $targetClass;
+                }
+            }
+
+            foreach ($nestedClasses as $nestedClass) {
+                $mappedClass = $this->common->resolveDtoClass($nestedClass);
+                if ($mappedClass === null || enum_exists($mappedClass)) {
+                    continue;
+                }
+                if ($this->hasResponseSchemaDifference($mappedClass, $visiting, $localHitCycle)) {
+                    return $this->responseDiffCache[$className] = true;
+                }
+            }
+
+            if ($localHitCycle) {
+                $hitCycle = true;
+            } else {
+                $this->responseDiffCache[$className] = false;
+            }
+            return false;
+        } finally {
+            unset($visiting[$className]);
+        }
+    }
+
+    protected function extractReferencedClass(Property $property): ?string
+    {
+        if ($property->enum !== null) {
+            return null;
+        }
+        if ($property->phpSimpleType === 'array') {
+            return $property->arrClassName ?? $property->arrInterfaceName;
+        }
+        return $property->className ?? $property->interfaceName;
+    }
+
+    protected function allocateSchemaName(string $baseName, string $cacheKey): string
+    {
+        $candidate = $this->common->allocateSimpleClassName($baseName, $cacheKey);
+        while (isset($this->schemas[$candidate])) {
+            $candidate = $this->common->allocateSimpleClassName($baseName);
+        }
+
+        return $candidate;
     }
 }

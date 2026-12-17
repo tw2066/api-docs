@@ -781,8 +781,7 @@ class DemoQuery
 }
 ```
 
-- 可以设置返回格式 `#[Dto(Convert::SNAKE)]`，批量转换为下划线格式的 key
-- `Dto` 注解不会生成文档，要生成对应文档使用 `JSONField` 注解
+- 可以设置返回格式 `#[Dto(Convert::SNAKE)]` 或 `#[Dto(responseConvert: Convert::CAMEL)]`，批量转换响应输出的字段名；响应文档 Schema 会同步应用该转换（请求体仍按原属性名或 `#[JSONField]` 别名生成），`#[JSONField]` 别名优先级高于转换策略
 
 #### `#[JSONField]` 注解
 

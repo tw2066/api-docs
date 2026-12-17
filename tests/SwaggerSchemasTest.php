@@ -77,7 +77,7 @@ class SwaggerSchemasTest extends TestCase
         $classname = DemoBodyRequest::class;
         $container->shouldReceive('get')->with(MethodDefinitionCollectorInterface::class)->andReturn(new MethodDefinitionCollector());
         $swaggerCommon = new SwaggerCommon();
-        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null);
+        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null, null);
         $schemas = $swaggerComponents->generateSchemas($classname);
         $properties = $schemas->properties;
 
@@ -143,7 +143,7 @@ class SwaggerSchemasTest extends TestCase
     {
         (new JSONField('name_arr'))->collectProperty(PrivateAlias::class, 'nameArr');
         $swaggerCommon = new SwaggerCommon();
-        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null);
+        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null, null);
 
         $schema = $swaggerComponents->generateSchemas(PrivateAlias::class);
 
@@ -155,7 +155,7 @@ class SwaggerSchemasTest extends TestCase
     public function testInterfacePropertiesUseObjectSchemaType(): void
     {
         $swaggerCommon = new SwaggerCommon();
-        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null);
+        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null, null);
 
         $schema = $swaggerComponents->generateSchemas(InterfaceSchema::class);
         $properties = $this->propertiesByName($schema);
@@ -212,7 +212,7 @@ class SwaggerSchemasTest extends TestCase
         (new JSONField('display_name'))->collectProperty(AliasRequired::class, 'displayName');
         (new Required())->collectProperty(AliasRequired::class, 'displayName');
         $swaggerCommon = new SwaggerCommon();
-        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null);
+        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null, null);
 
         $schema = $swaggerComponents->generateSchemas(AliasRequired::class);
 
@@ -223,7 +223,7 @@ class SwaggerSchemasTest extends TestCase
     public function testReadonlyPropertyIsReadOnlyAndStaticPropertyIsSkipped(): void
     {
         $swaggerCommon = new SwaggerCommon();
-        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null);
+        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null, null);
 
         $schema = $swaggerComponents->generateSchemas(InputAccessibility::class);
         $properties = $this->propertiesByName($schema);
@@ -365,7 +365,7 @@ class SwaggerSchemasTest extends TestCase
     public function testGetPropertiesWithEmptyClassName(): void
     {
         $swaggerCommon = new SwaggerCommon();
-        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null);
+        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null, null);
         $result = $swaggerComponents->getProperties('');
         $this->assertEquals(['propertyArr' => [], 'requiredArr' => []], $result);
     }
@@ -373,7 +373,7 @@ class SwaggerSchemasTest extends TestCase
     public function testSchemasCaching(): void
     {
         $swaggerCommon = new SwaggerCommon();
-        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null);
+        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null, null);
 
         $schema1 = $swaggerComponents->generateSchemas(User::class);
         $schema2 = $swaggerComponents->generateSchemas(User::class);
@@ -384,10 +384,10 @@ class SwaggerSchemasTest extends TestCase
     public function testSchemasInstanceIsolation(): void
     {
         $swaggerCommon1 = new SwaggerCommon();
-        $swaggerComponents1 = new SwaggerComponents($swaggerCommon1, new PropertyManager($swaggerCommon1, new PropertyEnum()), null);
+        $swaggerComponents1 = new SwaggerComponents($swaggerCommon1, new PropertyManager($swaggerCommon1, new PropertyEnum()), null, null);
 
         $swaggerCommon2 = new SwaggerCommon();
-        $swaggerComponents2 = new SwaggerComponents($swaggerCommon2, new PropertyManager($swaggerCommon2, new PropertyEnum()), null);
+        $swaggerComponents2 = new SwaggerComponents($swaggerCommon2, new PropertyManager($swaggerCommon2, new PropertyEnum()), null, null);
 
         $schema1 = $swaggerComponents1->generateSchemas(User::class);
         $schema2 = $swaggerComponents2->generateSchemas(User::class);
@@ -399,7 +399,7 @@ class SwaggerSchemasTest extends TestCase
     public function testGetAndSetSchemas(): void
     {
         $swaggerCommon = new SwaggerCommon();
-        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null);
+        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null, null);
 
         $schemas = $swaggerComponents->getSchemas();
         $this->assertIsArray($schemas);
@@ -411,7 +411,7 @@ class SwaggerSchemasTest extends TestCase
     public function testUserSchemaProperties(): void
     {
         $swaggerCommon = new SwaggerCommon();
-        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null);
+        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null, null);
 
         $schemas = $swaggerComponents->generateSchemas(User::class);
         $properties = $schemas->properties;
@@ -427,7 +427,7 @@ class SwaggerSchemasTest extends TestCase
     public function testCircularReferenceSchemas(): void
     {
         $swaggerCommon = new SwaggerCommon();
-        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null);
+        $swaggerComponents = new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null, null);
 
         $schema = $swaggerComponents->generateSchemas(TreeNode::class);
         $properties = $schema->properties;
@@ -514,7 +514,7 @@ class SwaggerSchemasTest extends TestCase
         if ($mapper !== null) {
             $swaggerCommon->setDtoMapper($mapper);
         }
-        return new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null);
+        return new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null, null);
     }
 
     private function collectAccessorAnnotations(): void

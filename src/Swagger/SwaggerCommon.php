@@ -92,6 +92,22 @@ class SwaggerCommon extends DtoCommon
     }
 
     /**
+     * 分配不与现有简单类名冲突的唯一 Schema 名称，并与类短名缓存共享去重表.
+     * 传入 cacheKey 时，多 Server 重复生成会复用同一名称，避免后缀漂移。
+     */
+    public function allocateSimpleClassName(string $baseName, ?string $cacheKey = null): string
+    {
+        if ($cacheKey !== null && isset($this->classNameCache[$cacheKey])) {
+            return $this->classNameCache[$cacheKey];
+        }
+        $simpleClassName = $this->getSimpleClassNameNum(ucfirst($baseName));
+        if ($cacheKey !== null) {
+            $this->classNameCache[$cacheKey] = $simpleClassName;
+        }
+        return $simpleClassName;
+    }
+
+    /**
      * 获取swagger类型
      */
     public function getSwaggerType(mixed $phpType): ?string

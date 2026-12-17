@@ -104,17 +104,17 @@ class GenerateResponses
         $mediaType = new OA\MediaType();
         if ($isArray) {
             $mediaType->mediaType = 'application/json';
-            $mediaType->schema = $this->swaggerComponents->createSchema(type: $schemaType);
+            $mediaType->schema = $this->swaggerComponents->createSchema(type: $schemaType, isResponse: true);
         } elseif ($this->common->isSimpleType($returnTypeClassName)) {
             $mediaType->mediaType = 'text/plain';
-            $mediaType->schema = $this->swaggerComponents->createSchema(type: $returnTypeClassName);
+            $mediaType->schema = $this->swaggerComponents->createSchema(type: $returnTypeClassName, isResponse: true);
         } elseif (is_string($returnTypeClassName) && (
             $this->container->has($returnTypeClassName)
             || class_exists($returnTypeClassName)
             || interface_exists($returnTypeClassName)
         )) {
             $mediaType->mediaType = 'application/json';
-            $mediaType->schema = $this->swaggerComponents->createSchema(type: $returnTypeClassName);
+            $mediaType->schema = $this->swaggerComponents->createSchema(type: $returnTypeClassName, isResponse: true);
         } else {
             return [];
         }

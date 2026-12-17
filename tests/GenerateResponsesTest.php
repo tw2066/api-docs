@@ -228,7 +228,7 @@ class GenerateResponsesTest extends TestCase
             $swaggerConfig,
             new MethodDefinitionCollector(),
             $container,
-            new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null),
+            new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null, null),
             $swaggerCommon,
             $proxy ?? m::mock(GenerateProxyClass::class),
         );

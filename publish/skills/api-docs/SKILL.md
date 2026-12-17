@@ -330,7 +330,7 @@ use Hyperf\DTO\Type\Convert;
 class UserResponse { }
 ```
 
-`Convert` 可选值：`CAMEL`、`STUDLY`、`SNAKE`、`NONE`、`CUSTOM`（`CUSTOM` 通过 `ConvertCustom` 注册闭包）。`#[JSONField]` 别名优先级高于转换策略。
+`Convert` 可选值：`CAMEL`、`STUDLY`、`SNAKE`、`NONE`、`CUSTOM`（`CUSTOM` 通过 `ConvertCustom` 注册闭包）。响应文档 Schema 会自动按该策略及全局 `dto.responses_global_convert` 转换输出字段名（请求参数与请求体不受影响）；同一 DTO 同时用于请求和响应且字段名存在差异时，会自动拆分为独立 Schema。`#[JSONField]` 别名优先级高于转换策略。
 
 ## 完整示例
 

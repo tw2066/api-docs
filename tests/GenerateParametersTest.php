@@ -271,7 +271,7 @@ class GenerateParametersTest extends TestCase
             $route,
             $container,
             $methodDefinitionCollector,
-            new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null),
+            new SwaggerComponents($swaggerCommon, new PropertyManager($swaggerCommon, new PropertyEnum()), null, null),
             $swaggerCommon,
             new PropertyManager($swaggerCommon, new PropertyEnum()),
             $methodParametersManager ?? m::mock(MethodParametersManager::class),
