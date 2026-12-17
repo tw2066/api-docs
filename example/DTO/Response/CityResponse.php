@@ -20,7 +20,7 @@ class CityResponse
 
     public array $bodyName = [];
 
+    #[ApiModelProperty('数组名称')]
     #[JSONField('name_list')]
-    #[Required]
-    private array $nameArr = [];
+    public array $nameArr = [];
 }

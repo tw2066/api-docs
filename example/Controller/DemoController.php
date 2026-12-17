@@ -185,6 +185,7 @@ class DemoController
         $city = new CityResponse();
         $city->name = 'name2';
         $city->bodyName = [1, 2, 3];
+        $city->nameArr = ['dto'];
 
         return $city;
     }
